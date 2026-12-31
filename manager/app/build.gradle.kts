@@ -11,45 +11,24 @@ plugins {
     id("kotlin-parcelize")
 }
 
-val androidCompileSdkVersion = rootProject.extra["androidCompileSdkVersion"] as Int
-val androidCompileSdkVersionMinor = rootProject.extra["androidCompileSdkVersionMinor"] as Int
-val androidCompileNdkVersion = rootProject.extra["androidCompileNdkVersion"] as String
-val androidBuildToolsVersion = rootProject.extra["androidBuildToolsVersion"] as String
-val androidMinSdkVersion = rootProject.extra["androidMinSdkVersion"] as Int
-val androidTargetSdkVersion = rootProject.extra["androidTargetSdkVersion"] as Int
-val androidSourceCompatibility = rootProject.extra["androidSourceCompatibility"] as JavaVersion
-val androidTargetCompatibility = rootProject.extra["androidTargetCompatibility"] as JavaVersion
-val managerVersionCode = rootProject.extra["managerVersionCode"] as Int
-val managerVersionName = rootProject.extra["managerVersionName"] as String
+private val compileSdkInt = rootProject.extra["androidCompileSdkVersion"] as Int
+private val compileSdkMinor = rootProject.extra["androidCompileSdkVersionMinor"] as Int
+private val ndkVer = rootProject.extra["androidCompileNdkVersion"] as String
+private val buildToolsVer = rootProject.extra["androidBuildToolsVersion"] as String
+private val minSdkInt = rootProject.extra["androidMinSdkVersion"] as Int
+private val targetSdkInt = rootProject.extra["androidTargetSdkVersion"] as Int
+private val javaSource = rootProject.extra["androidSourceCompatibility"] as JavaVersion
+private val javaTarget = rootProject.extra["androidTargetCompatibility"] as JavaVersion
+private val appVersionCode = rootProject.extra["managerVersionCode"] as Int
+private val appVersionName = rootProject.extra["managerVersionName"] as String
 
-val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
-val defaultManagerPackageName = if (isPrBuild) "com.ludo.king.pr" else "com.ludo.king"
-val defaultManagerName = if (isPrBuild) "Ludo King PR" else "Ludo King"
-val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString() ?: defaultManagerPackageName
-val managerName = project.findProperty("KSU_NAME")?.toString() ?: defaultManagerName
+private val isPrBuild = project.findProperty("IS_PR_BUILD")?.toString()?.toBoolean() ?: false
+private val managerPackageName = project.findProperty("KSU_PACKAGE_NAME")?.toString()
+    ?: if (isPrBuild) "com.ludo.king.pr" else "com.ludo.king"
+private val managerName = project.findProperty("KSU_NAME")?.toString()
+    ?: if (isPrBuild) "Ludo King PR" else "Ludo King"
 
-apksign {
-    storeFileProperty = "KEYSTORE_FILE"
-    storePasswordProperty = "KEYSTORE_PASSWORD"
-    keyAliasProperty = "KEY_ALIAS"
-    keyPasswordProperty = "KEY_PASSWORD"
-}
-
-protobuf {
-    protoc {
-        artifact = libs.protobuf.protoc.get().toString()
-    }
-    generateProtoTasks {
-        ofNonTest().forEach { task ->
-            task.builtins {
-                id("java") { option("lite") }
-                id("kotlin") { option("lite") }
-            }
-        }
-    }
-}
-
-val baseCFlags = listOf(
+private val cFlagsBase = listOf(
     "-Wall",
     "-Qunused-arguments",
     "-fvisibility=hidden",
@@ -61,9 +40,8 @@ val baseCFlags = listOf(
     "-Wno-unused-value",
     "-D__FILE__=__FILE_NAME__",
 )
-val baseCppFlags = baseCFlags + "-fno-rtti"
-
-val releaseNativeFlags = listOf(
+private val cppFlagsBase = cFlagsBase + "-fno-rtti"
+private val releaseFlags = listOf(
     "-flto",
     "-ffunction-sections",
     "-fdata-sections",
@@ -72,27 +50,43 @@ val releaseNativeFlags = listOf(
     "-fno-asynchronous-unwind-tables",
     "-Wl,--exclude-libs,ALL",
 )
-val releaseConfigFlags = listOf("-Oz", "-DNDEBUG").joinToString(" ")
-val releaseLinkerFlags =
-    "-Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,--icf=all -s -Wl,--hash-style=sysv -Wl,-z,norelro"
+
+apksign {
+    storeFileProperty = "KEYSTORE_FILE"
+    storePasswordProperty = "KEYSTORE_PASSWORD"
+    keyAliasProperty = "KEY_ALIAS"
+    keyPasswordProperty = "KEY_PASSWORD"
+}
+
+protobuf {
+    protoc { artifact = libs.protobuf.protoc.get().toString() }
+    generateProtoTasks {
+        ofNonTest().forEach { task ->
+            task.builtins {
+                id("java") { option("lite") }
+                id("kotlin") { option("lite") }
+            }
+        }
+    }
+}
 
 android {
     namespace = "me.weishu.kernelsu"
+    buildToolsVersion = buildToolsVer
+    ndkVersion = ndkVer
 
     compileSdk {
-        version = release(androidCompileSdkVersion) {
-            minorApiLevel = androidCompileSdkVersionMinor
+        version = release(compileSdkInt) {
+            minorApiLevel = compileSdkMinor
         }
     }
-    buildToolsVersion = androidBuildToolsVersion
-    ndkVersion = androidCompileNdkVersion
 
     defaultConfig {
-        minSdk = androidMinSdkVersion
-        targetSdk = androidTargetSdkVersion
-        versionCode = managerVersionCode
-        versionName = managerVersionName
         applicationId = managerPackageName
+        minSdk = minSdkInt
+        targetSdk = targetSdkInt
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
         resValue("string", "app_name", managerName)
@@ -104,8 +98,8 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DANDROID_STL=none"
-                cFlags += baseCFlags + "-std=c2x"
-                cppFlags += baseCppFlags + "-std=c++2b"
+                cFlags += cFlagsBase + "-std=c2x"
+                cppFlags += cppFlagsBase + "-std=c++2b"
             }
         }
     }
@@ -125,21 +119,20 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             vcsInfo.include = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             externalNativeBuild {
                 cmake {
+                    val symbolsDir = "${layout.buildDirectory.get().asFile.absolutePath}/symbols"
+                    val linkerFlags = "-Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,--icf=all -s -Wl,--hash-style=sysv -Wl,-z,norelro"
+                    cFlags += releaseFlags
+                    cppFlags += releaseFlags
                     arguments += listOf(
-                        "-DDEBUG_SYMBOLS_PATH=${layout.buildDirectory.get().asFile.absolutePath}/symbols",
+                        "-DDEBUG_SYMBOLS_PATH=$symbolsDir",
                         "-DCMAKE_BUILD_TYPE=Release",
-                        "-DCMAKE_CXX_FLAGS_RELEASE=$releaseConfigFlags",
-                        "-DCMAKE_C_FLAGS_RELEASE=$releaseConfigFlags",
-                        "-DCMAKE_SHARED_LINKER_FLAGS=$releaseLinkerFlags",
+                        "-DCMAKE_CXX_FLAGS_RELEASE=-Oz -DNDEBUG",
+                        "-DCMAKE_C_FLAGS_RELEASE=-Oz -DNDEBUG",
+                        "-DCMAKE_SHARED_LINKER_FLAGS=$linkerFlags",
                     )
-                    cppFlags += releaseNativeFlags
-                    cFlags += releaseNativeFlags
                 }
             }
         }
@@ -162,9 +155,7 @@ android {
     }
 
     externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-        }
+        cmake { path = file("src/main/cpp/CMakeLists.txt") }
     }
 
     dependenciesInfo {
@@ -172,9 +163,7 @@ android {
         includeInBundle = false
     }
 
-    androidResources {
-        generateLocaleConfig = true
-    }
+    androidResources { generateLocaleConfig = true }
 
     lint {
         abortOnError = true
@@ -182,25 +171,22 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = androidSourceCompatibility
-        targetCompatibility = androidTargetCompatibility
+        sourceCompatibility = javaSource
+        targetCompatibility = javaTarget
     }
 }
 
 androidComponents {
     onVariants(selector().withBuildType("release")) {
-        it.packaging.resources.excludes.addAll(
-            listOf("META-INF/**", "kotlin/**", "**.bin"),
-        )
+        it.packaging.resources.excludes.addAll(listOf("META-INF/**", "kotlin/**", "**.bin"))
     }
 }
 
 base {
-    archivesName.set("${managerName.replace(" ", "_")}_${managerVersionName}_${managerVersionCode}")
+    archivesName.set("${managerName.replace(" ", "_")}_${appVersionName}_${appVersionCode}")
 }
 
 dependencies {
-    // AndroidX & Compose
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material.icons.extended)
@@ -215,11 +201,9 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
-    // Kotlin & Serialization
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 
-    // Root & Signing Utilities
     implementation(libs.com.github.topjohnwu.libsu.core)
     implementation(libs.com.github.topjohnwu.libsu.io)
     implementation(libs.com.github.topjohnwu.libsu.service)
@@ -227,7 +211,6 @@ dependencies {
     implementation(libs.hiddenapibypass)
     implementation(libs.lsposed.cxx)
 
-    // UI & Theming
     implementation(libs.appiconloader)
     implementation(libs.material.kolor)
     implementation(libs.miuix.blur)
@@ -236,23 +219,18 @@ dependencies {
     implementation(libs.miuix.preference)
     implementation(libs.miuix.ui)
 
-    // Markdown
     implementation(libs.commonmark)
     implementation(libs.commonmark.ext.autolink)
     implementation(libs.commonmark.ext.gfm.strikethrough)
     implementation(libs.commonmark.ext.gfm.tables)
     implementation(libs.commonmark.ext.task.list.items)
 
-    // Network & Compression
     implementation(platform(libs.okhttp.bom))
     implementation(libs.okhttp)
     implementation(libs.commons.compress)
     implementation(libs.xz)
-
-    // Protobuf
     implementation(libs.protobuf.kotlin.lite)
 
-    // Tests
     testImplementation(libs.junit)
 }
 
