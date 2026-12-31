@@ -59,12 +59,56 @@ val baseCFlags = listOf(
     "-fomit-frame-pointer",
     "-Wno-builtin-macro-redefined",
     "-Wno-unused-value",
-    "-D__FILE__=__FILE_NAME__"
+    "-D__FILE__=__FILE_NAME__",
 )
 val baseCppFlags = baseCFlags + "-fno-rtti"
 
+val releaseNativeFlags = listOf(
+    "-flto",
+    "-ffunction-sections",
+    "-fdata-sections",
+    "-Wl,--gc-sections",
+    "-fno-unwind-tables",
+    "-fno-asynchronous-unwind-tables",
+    "-Wl,--exclude-libs,ALL",
+)
+val releaseConfigFlags = listOf("-Oz", "-DNDEBUG").joinToString(" ")
+val releaseLinkerFlags =
+    "-Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,--icf=all -s -Wl,--hash-style=sysv -Wl,-z,norelro"
+
 android {
-    namespace = "com.ludo.king"
+    namespace = "me.weishu.kernelsu"
+
+    compileSdk {
+        version = release(androidCompileSdkVersion) {
+            minorApiLevel = androidCompileSdkVersionMinor
+        }
+    }
+    buildToolsVersion = androidBuildToolsVersion
+    ndkVersion = androidCompileNdkVersion
+
+    defaultConfig {
+        minSdk = androidMinSdkVersion
+        targetSdk = androidTargetSdkVersion
+        versionCode = managerVersionCode
+        versionName = managerVersionName
+        applicationId = managerPackageName
+
+        buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
+        resValue("string", "app_name", managerName)
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64", "riscv64")
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments += "-DANDROID_STL=none"
+                cFlags += baseCFlags + "-std=c2x"
+                cppFlags += baseCppFlags + "-std=c++2b"
+            }
+        }
+    }
 
     buildTypes {
         debug {
@@ -72,7 +116,7 @@ android {
                 cmake {
                     arguments += listOf(
                         "-DCMAKE_CXX_FLAGS_DEBUG=-Og",
-                        "-DCMAKE_C_FLAGS_DEBUG=-Og"
+                        "-DCMAKE_C_FLAGS_DEBUG=-Og",
                     )
                 }
             }
@@ -81,28 +125,21 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             vcsInfo.include = false
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             externalNativeBuild {
                 cmake {
-                    arguments += "-DDEBUG_SYMBOLS_PATH=${layout.buildDirectory.get().asFile.absolutePath}/symbols"
-                    arguments += "-DCMAKE_BUILD_TYPE=Release"
-                    val releaseFlags = listOf(
-                        "-flto",
-                        "-ffunction-sections",
-                        "-fdata-sections",
-                        "-Wl,--gc-sections",
-                        "-fno-unwind-tables",
-                        "-fno-asynchronous-unwind-tables",
-                        "-Wl,--exclude-libs,ALL"
-                    )
-                    val configFlags = listOf("-Oz", "-DNDEBUG").joinToString(" ")
-                    cppFlags += releaseFlags
-                    cFlags += releaseFlags
                     arguments += listOf(
-                        "-DCMAKE_CXX_FLAGS_RELEASE=$configFlags",
-                        "-DCMAKE_C_FLAGS_RELEASE=$configFlags",
-                        "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--gc-sections -Wl,--exclude-libs,ALL -Wl,--icf=all -s -Wl,--hash-style=sysv -Wl,-z,norelro"
+                        "-DDEBUG_SYMBOLS_PATH=${layout.buildDirectory.get().asFile.absolutePath}/symbols",
+                        "-DCMAKE_BUILD_TYPE=Release",
+                        "-DCMAKE_CXX_FLAGS_RELEASE=$releaseConfigFlags",
+                        "-DCMAKE_C_FLAGS_RELEASE=$releaseConfigFlags",
+                        "-DCMAKE_SHARED_LINKER_FLAGS=$releaseLinkerFlags",
                     )
+                    cppFlags += releaseNativeFlags
+                    cFlags += releaseNativeFlags
                 }
             }
         }
@@ -139,35 +176,6 @@ android {
         generateLocaleConfig = true
     }
 
-    compileSdk {
-        version = release(androidCompileSdkVersion) {
-            minorApiLevel = androidCompileSdkVersionMinor
-        }
-    }
-
-    buildToolsVersion = androidBuildToolsVersion
-    ndkVersion = androidCompileNdkVersion
-
-    defaultConfig {
-        minSdk = androidMinSdkVersion
-        targetSdk = androidTargetSdkVersion
-        versionCode = managerVersionCode
-        versionName = managerVersionName
-        applicationId = managerPackageName
-        buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
-        resValue("string", "app_name", managerName)
-        externalNativeBuild {
-            cmake {
-                arguments += "-DANDROID_STL=none"
-                cFlags += baseCFlags + "-std=c2x"
-                cppFlags += baseCppFlags + "-std=c++2b"
-            }
-        }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64", "riscv64")
-        }
-    }
-
     lint {
         abortOnError = true
         checkReleaseBuilds = false
@@ -181,7 +189,9 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("release")) {
-        it.packaging.resources.excludes.addAll(listOf("META-INF/**", "kotlin/**", "**.bin"))
+        it.packaging.resources.excludes.addAll(
+            listOf("META-INF/**", "kotlin/**", "**.bin"),
+        )
     }
 }
 
@@ -190,44 +200,59 @@ base {
 }
 
 dependencies {
-    implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.core.splashscreen)
+    // AndroidX & Compose
     implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.tooling.preview)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
-    debugImplementation(libs.androidx.compose.ui.tooling)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
-    implementation(libs.com.github.topjohnwu.libsu.core)
-    implementation(libs.com.github.topjohnwu.libsu.service)
-    implementation(libs.com.github.topjohnwu.libsu.io)
-    implementation(libs.dev.rikka.rikkax.parcelablelist)
+    implementation(libs.androidx.webkit)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    // Kotlin & Serialization
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.commonmark)
-    implementation(libs.commonmark.ext.gfm.tables)
-    implementation(libs.commonmark.ext.gfm.strikethrough)
-    implementation(libs.commonmark.ext.autolink)
-    implementation(libs.commonmark.ext.task.list.items)
-    implementation(libs.androidx.webkit)
-    implementation(libs.lsposed.cxx)
+
+    // Root & Signing Utilities
+    implementation(libs.com.github.topjohnwu.libsu.core)
+    implementation(libs.com.github.topjohnwu.libsu.io)
+    implementation(libs.com.github.topjohnwu.libsu.service)
+    implementation(libs.dev.rikka.rikkax.parcelablelist)
     implementation(libs.hiddenapibypass)
-    implementation(libs.miuix.ui)
+    implementation(libs.lsposed.cxx)
+
+    // UI & Theming
+    implementation(libs.appiconloader)
+    implementation(libs.material.kolor)
+    implementation(libs.miuix.blur)
     implementation(libs.miuix.icons)
     implementation(libs.miuix.nav)
     implementation(libs.miuix.preference)
-    implementation(libs.miuix.blur)
+    implementation(libs.miuix.ui)
+
+    // Markdown
+    implementation(libs.commonmark)
+    implementation(libs.commonmark.ext.autolink)
+    implementation(libs.commonmark.ext.gfm.strikethrough)
+    implementation(libs.commonmark.ext.gfm.tables)
+    implementation(libs.commonmark.ext.task.list.items)
+
+    // Network & Compression
     implementation(platform(libs.okhttp.bom))
     implementation(libs.okhttp)
-    implementation(libs.material.kolor)
-    implementation(libs.appiconloader)
     implementation(libs.commons.compress)
     implementation(libs.xz)
+
+    // Protobuf
     implementation(libs.protobuf.kotlin.lite)
+
+    // Tests
     testImplementation(libs.junit)
 }
 
